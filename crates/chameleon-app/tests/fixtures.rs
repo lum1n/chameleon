@@ -1806,7 +1806,7 @@ fn loadout_runs(fx: &[Effect]) -> Vec<(chameleon_app::loadout::LoadoutTag, acc_c
 
 #[test]
 fn skills_and_mcp_servers_are_linked_and_copied_between_harnesses() {
-    use acc_core::loadout::Scope;
+    use acc_loadout::Scope;
     use chameleon_app::loadout::LoadoutTag;
     let mut a = app();
     a.start(0);

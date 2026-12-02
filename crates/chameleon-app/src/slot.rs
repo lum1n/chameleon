@@ -132,10 +132,6 @@ pub struct Slot {
     pub error: Option<String>,
     /// The log size reported by the status script, for exited sessions.
     pub log_size: Option<u64>,
-    /// How long items took, by id, where the harness timed both ends.
-    pub took_ms: HashMap<ItemId, u64>,
-    /// When timed items began, by id, until they finish.
-    pub started_ms: HashMap<ItemId, u64>,
     /// The latest dialog the harness answered with, by palette entry.
     pub panels: HashMap<String, Panel>,
     /// The agent's latest to-do list for the main conversation.
@@ -190,8 +186,6 @@ impl Slot {
             kill_after_launch: None,
             error: None,
             log_size: None,
-            took_ms: HashMap::new(),
-            started_ms: HashMap::new(),
             panels: HashMap::new(),
             plan: None,
             turn_diff: None,

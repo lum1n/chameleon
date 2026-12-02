@@ -82,8 +82,6 @@ pub struct App {
     pub(crate) selection: Option<crate::select::Selection>,
     /// What each session spent, by session id (see [`crate::usage`]).
     pub(crate) usage: std::collections::BTreeMap<String, acc_core::usage::UsageRecord>,
-    /// Each session's running total in a unit other than dollars.
-    pub(crate) other_costs: std::collections::BTreeMap<String, crate::usage::OtherCost>,
     pub(crate) usage_dirty: bool,
     pub(crate) usage_saved_ms: u64,
     /// The local time zone's offset from UTC, in minutes.
@@ -192,7 +190,6 @@ impl App {
             layout: Layout::default(),
             selection: None,
             usage: Default::default(),
-            other_costs: Default::default(),
             usage_dirty: false,
             usage_saved_ms: 0,
             utc_offset_min: 0,

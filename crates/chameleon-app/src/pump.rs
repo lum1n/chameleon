@@ -697,22 +697,6 @@ impl App {
                 // Replayed too: the log is the only place the plan is kept.
                 match &u.event {
                     Event::Plan(plan) => slot.plan = Some(plan.clone()),
-                    Event::ItemStarted {
-                        id,
-                        started_at_ms: Some(at),
-                        ..
-                    } => {
-                        slot.started_ms.insert(id.clone(), *at);
-                    }
-                    Event::ItemCompleted {
-                        id,
-                        completed_at_ms: Some(at),
-                        ..
-                    } => {
-                        if let Some(start) = slot.started_ms.remove(id) {
-                            slot.took_ms.insert(id.clone(), at.saturating_sub(start));
-                        }
-                    }
                     Event::TurnDiff { diff, .. } => {
                         slot.turn_diff = Some(acc_core::item::parse_unified(diff, ""));
                     }
