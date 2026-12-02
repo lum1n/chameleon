@@ -2,8 +2,8 @@
 
 One terminal UI for every agent harness. chameleon is a thin [ratatui](https://ratatui.rs) front
 end over [ACC](https://github.com/lum1n/acc), the Agent Control Core, so it drives Claude Code,
-Codex, Cursor Agent, Copilot CLI, pi and opencode through their own headless protocols, on this
-machine and on any host you can `ssh` to, with nothing installed there.
+Codex, Cursor Agent, Copilot CLI, pi, opencode and Antigravity CLI through their own headless
+protocols, on this machine and on any host you can `ssh` to, with nothing installed there.
 
 Sessions are ACC's detached sessions (`~/.acc/s/<id>/` on the host): they survive chameleon
 quitting, several clients can attach to one session, and the phone app
@@ -35,8 +35,8 @@ tally of every session's state (`⚠1 ⠋2 ·1`) so nothing gets lost while it's
 
 ## Build
 
-chameleon depends on `acc-core` from [GitHub](https://github.com/lum1n/acc), which cargo fetches
-itself, until acc is published.
+chameleon depends on `acc-core` and `acc-loadout` from [GitHub](https://github.com/lum1n/acc),
+pinned to a release tag, which cargo fetches itself, until acc is published.
 
 ```sh
 cargo build --release
@@ -64,14 +64,14 @@ Rust 1.88 or newer. The optional Lua runtime needs `--features lua`.
 | `A` | auto-approve the selected session: for harnesses without a mode that skips approvals. It's per session: only the session you turn it on for (`auto` in the header and beside it in the list) is approved for, never the others, nor another client's sessions on the same host. While it's on, chameleon allows every approval that session's harness asks for, once, except what looks dangerous: deleting (`rm`, `find -delete`, `git clean`, `git reset --hard`, ...), `sudo` and other escalation, `kill`, `chmod`, `git push`, publishing, a script piped into a shell, files that may hold secrets (`.env`, `.ssh`, keys), system files, dotfiles outside the project (`~/.config`, `~/.bashrc`) and edits outside the project. Those, questions, and requests that don't say what they run, are left to you, and a toast says why. Off for every session unless the config turns it on for the ones started here; a relaunch keeps it |
 | `o` | model, effort, mode, permission (as the harness reports them) |
 | `space` | expand or collapse the item under the cursor (reasoning, output, diffs) |
-| mouse | in the transcript, click a URL to open it in your browser; drag to select text, which is copied when you let go (with OSC 52, so it reaches your clipboard over SSH too, and with `wl-copy`, `xclip` or `pbcopy` when chameleon runs locally). Gutters and borders stay out of what's copied. A click elsewhere picks a session or focuses a pane, and the wheel scrolls. Your terminal's own selection still works with `shift` held |
+| mouse | in the transcript, click a URL to open it in your browser; drag to select text, which is copied when you let go (with OSC 52, so it reaches your clipboard over SSH too, and with `wl-copy`, `xclip`, `xsel` or `pbcopy` when chameleon runs locally). Gutters and borders stay out of what's copied. A click elsewhere picks a session or focuses a pane, and the wheel scrolls. Your terminal's own selection still works with `shift` held |
 | `enter` / `esc` | on a subagent step, open its conversation; `esc` goes back to where you were |
 | `[` `]` / `a` | step through main and every subagent run / pick one from a list, running ones spinning |
 | `d` | the diff viewer: the repository's uncommitted changes on the session's host (untracked files too; for a worktree session, everything it changed there, commits included), or with `s` every edit the agent made this session, merged per file, and on Codex, which diffs its turns, what the latest turn changed (shell commands' changes too). `n`/`p` file, `]`/`[` hunk, `r` reload. On an edit step it opens on that file |
 | `M` / palette | worktree sessions: commit the changes and squash-merge them into the branch checked out in the repository (`M` in the diff viewer too). A conflict merges nothing. "discard the session's worktree" (or `X` in the diff viewer) stops the harness and deletes the worktree and its branch |
 | `H` | hand the conversation to another harness: it starts on the same directory (and worktree), primed with the conversation so far; a prompt you have typed goes as the next message. The first session keeps running |
-| `U` | usage: what sessions spent, per account (with its quota windows) and per local day, as the harnesses reported it. Kept across restarts in `~/.local/state/chameleon/usage.json` |
-| `L` | skills and MCP servers on the selected session's host (or the first host), one column per harness. Skills live once in `~/.agents/skills` and are symlinked into each harness's own directory: `space` links or unlinks the skill for the harness under the cursor (`h`/`l`), `a`/`u` for every harness, `A` adopts a skill that lives only in one harness's directory, `X X` deletes it. On the `mcp` tab (`tab`), `space` copies a server to the harness or removes it there, `e` switches it off and on where the harness can keep it off, `n` adds one (`name command args…` or `name https://url`), `X X` deletes it everywhere. Config files are edited one entry at a time and backed up to `~/.acc/backups/` before each write. `p` switches to the selected session's project |
+| `U` | usage: what sessions spent, per account (with its quota windows) and per local day, as the harnesses reported it, with costs in other units beside the dollars. Kept across restarts in `~/.local/state/chameleon/usage.json`, for 90 days after a session's last report |
+| `L` | skills and MCP servers on the selected session's host (or the first host), one column per harness. Skills live once in `~/.agents/skills` and are symlinked into each harness's own directory: `space` links or unlinks the skill for the harness under the cursor (`h`/`l`), `a`/`u` for every harness, `F` replaces what is in the way of a link, `A` adopts a skill that lives only in one harness's directory, `X X` deletes it. On the `mcp` tab (`tab`), `space` copies a server to the harness or removes it there, `a` copies it to every harness, `e` switches it off and on where the harness can keep it off, `n` adds one (`name command args…` or `name https://url`), `X X` deletes it everywhere. Config files are edited one entry at a time and backed up to `~/.acc/backups/` before each write. `p` switches to the selected session's project |
 | `ctrl-c` `c` `f` | interrupt, compact, fork |
 | `x` / `D` | stop the harness / stop and delete the session |
 | `R` | revive an interrupted session (`↯`: its host rebooted, or the harness was killed, without recording an exit): the harness starts again under the same id and resumes its own conversation, with the stored model, permission, worktree and sandbox. Never done on its own. A session whose harness never reported its id can't be revived. The transcript then shows the new run |
@@ -111,7 +111,7 @@ nerd_font = true       # Nerd Font glyphs (the chameleon in the header); false: 
 [[hosts]]
 name = "local"         # this machine (implied when no hosts are listed)
 
-[[hosts]]              # this machine is always listed first, even with hosts configured
+[[hosts]]              # this machine is listed first, even if you only list others
 name = "box"
 ssh = "box"            # any ssh destination; ~/.ssh/config, agents and ControlMaster apply
 ssh_args = ["-p", "2222"]
@@ -170,7 +170,7 @@ hide = ["~/secrets"]   # more unreadable paths
 The policy answers for every session chameleon attaches to, and says so in a toast. Set it in
 one client only (not Sessh as well), or both answer the same request. The policy goes first:
 auto-approval only sees what no rule answered, so a `deny` rule still denies while it's on.
-Like the policy, auto-approval answers every session this chameleon is attached to.
+Unlike the policy, auto-approval answers only for the sessions it is on for.
 
 ## Themes
 
@@ -188,10 +188,11 @@ host-key prompts: `ssh -o BatchMode=yes box echo ok` must print `ok` from a plai
 (`ssh-copy-id box`, an agent with your key, and a `ControlMaster auto` entry in `~/.ssh/config`
 all help). When a host fails, the reason is shown under its name in the sidebar.
 
-Hooks run `sh -c command` on this machine with the session as JSON on stdin (`host`, `spec`,
-`state`, `usage`, `quota`, `permissions`, `selected_item`) and as `CHAM_HOST`, `CHAM_SESSION_ID`,
-`CHAM_HARNESS`, `CHAM_CWD`, `CHAM_STATE`, `CHAM_TITLE`, `CHAM_NATIVE_ID`, `CHAM_MODEL`,
-`CHAM_EVENT`. Events: `permission`, `question`, `error`, `done`, `idle`, `exited`, `turn`,
+Hooks run `sh -c command` on this machine with the session as JSON on stdin (`host`, `event`,
+`spec`, `state`, `usage`, `quota`, `permissions`, `selected_item`) and as `CHAM_HOST`, `CHAM_SESSION_ID`,
+`CHAM_HARNESS`, `CHAM_HARNESS_NAME`, `CHAM_CWD`, `CHAM_STATE`, `CHAM_TITLE`, `CHAM_NATIVE_ID`,
+`CHAM_MODEL`, `CHAM_EVENT` (not when run by a key) and `CHAM_REQUEST` (the first open request's
+title, if there is one). Events: `permission`, `question`, `error`, `done`, `idle`, `exited`, `turn`,
 `notice`. Replayed history never fires hooks.
 
 ## Lua
