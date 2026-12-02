@@ -194,3 +194,106 @@ pub fn build(app: &App, scroll: usize, area: Rect) -> OverlayView {
         tone: None,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use acc_core::Harness;
+    use acc_core::event::Quota;
+    use acc_core::usage::{Bucket, UsageRecord};
+
+    use super::*;
+
+    fn record(
+        id: &str,
+        account: &str,
+        harness: Harness,
+        cost_usd: f64,
+        others: &[(&str, f64)],
+    ) -> UsageRecord {
+        UsageRecord {
+            session_id: id.into(),
+            harness,
+            buckets: vec![Bucket {
+                start_ms: 0,
+                spend: Spend {
+                    output_tokens: 10,
+                    cost_usd,
+                    other_costs: others.iter().map(|&(u, n)| (u.to_owned(), n)).collect(),
+                    ..Spend::default()
+                },
+            }],
+            quota: Some(Quota {
+                account: Some(account.into()),
+                ..Quota::default()
+            }),
+            quota_at_ms: Some(0),
+        }
+    }
+
+    fn lines(records: Vec<UsageRecord>) -> Vec<String> {
+        let mut app = App::new(crate::config::Config::default(), "test");
+        for r in records {
+            app.usage.insert(r.session_id.clone(), r);
+        }
+        build(&app, 0, Rect::new(0, 0, 120, 40))
+            .lines
+            .iter()
+            .map(|l| l.text().trim_end().to_owned())
+            .collect()
+    }
+
+    fn line<'a>(lines: &'a [String], needle: &str) -> &'a str {
+        lines
+            .iter()
+            .find(|l| l.contains(needle))
+            .unwrap_or_else(|| panic!("no {needle} in {lines:#?}"))
+    }
+
+    #[test]
+    fn credits_show_per_account_beside_dollars() {
+        let l = lines(vec![
+            record("s1", "a@x", Harness::Copilot, 0.0, &[("AI Credits", 1.5)]),
+            record("s2", "a@x", Harness::Copilot, 0.0, &[("AI Credits", 2.0)]),
+            record("s3", "b@x", Harness::Copilot, 0.0, &[("AI Credits", 4.0)]),
+            record("s4", "c@x", Harness::Claude, 3.0, &[]),
+        ]);
+        let all = line(&l, "all sessions");
+        assert!(all.contains("7.50 AI Credits"), "{all}");
+        assert!(all.ends_with("$3.00"), "{all}");
+        // Two accounts of one harness each show their own.
+        let a = line(&l, "a@x");
+        assert!(a.contains("2 sessions  3.50 AI Credits"), "{a}");
+        let b = line(&l, "b@x");
+        assert!(b.contains("1 session  4.00 AI Credits"), "{b}");
+        assert!(!a.contains('$') && !b.contains('$'), "{a}\n{b}");
+        // Only dollars: no other column.
+        let c = line(&l, "c@x");
+        assert!(c.contains("$3.00") && !c.contains("AI Credits"), "{c}");
+    }
+
+    #[test]
+    fn days_list_harnesses_that_spent_only_credits() {
+        let l = lines(vec![record("s1", "a@x", Harness::Copilot, 0.0, &[("AIC", 1.5)])]);
+        let day = line(&l, "1970-01-01");
+        assert!(day.ends_with("copilot 1.50 AIC"), "{day}");
+
+        // Dollars first when there are both.
+        let l = lines(vec![record("s1", "a@x", Harness::Pi, 2.0, &[("AIC", 1.5)])]);
+        let day = line(&l, "1970-01-01");
+        assert!(day.ends_with("pi $2.00 · 1.50 AIC"), "{day}");
+
+        // Tokens alone name no harness.
+        let l = lines(vec![record("s1", "a@x", Harness::Copilot, 0.0, &[])]);
+        let day = line(&l, "1970-01-01");
+        assert!(!day.contains("copilot"), "{day}");
+    }
+
+    #[test]
+    fn several_units_are_listed_side_by_side() {
+        let mut s = Spend::default();
+        assert!(other(&s).is_empty());
+        s.other_costs.insert("points".into(), 2.0);
+        s.other_costs.insert("AI Credits".into(), 3.5);
+        assert_eq!(others(&s), "3.50 AI Credits · 2.00 points");
+    }
+}

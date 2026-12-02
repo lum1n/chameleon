@@ -1188,6 +1188,62 @@ fn the_diff_viewer_shows_the_repository_and_the_sessions_edits() {
 }
 
 #[test]
+fn a_step_shows_how_long_it_took_once_both_ends_are_timed() {
+    let mut a = app();
+    let (key, _) = launch(&mut a, Harness::Codex, "go");
+    a.handle(
+        AppEvent::ExecDone {
+            host: key.host.clone(),
+            tag: ExecTag::Launch(key.id.clone()),
+            result: ok("9\n"),
+        },
+        1,
+    );
+    feed(&mut a, &key, CODEX_HANDSHAKE, 2);
+    let step = |a: &mut App, method: &str, id: &str, time: Option<(&str, u64)>| {
+        let status = if method == "item/started" {
+            "inProgress"
+        } else {
+            "completed"
+        };
+        let mut line = serde_json::json!({"method": method, "params": {
+            "threadId": "01a125ba-bc10-7a62-8401-c7b0088728d3", "turnId": "t1",
+            "item": {"type": "commandExecution", "id": id, "command": format!("echo {id}"),
+                "cwd": "/work", "status": status}}});
+        if let Some((field, at)) = time {
+            line["params"]["item"][field] = at.into();
+        }
+        feed_line(a, &key, &line.to_string(), 3);
+        transcript_text(a)
+            .into_iter()
+            .find(|l| l.contains(&format!("echo {id}")))
+            .expect("the step is shown")
+    };
+    let at = 1_700_000_000_000;
+
+    // Running: no time yet.
+    let l = step(&mut a, "item/started", "timed", Some(("startedAtMs", at)));
+    assert!(!l.contains(" · "), "{l}");
+    let l = step(
+        &mut a,
+        "item/completed",
+        "timed",
+        Some(("completedAtMs", at + 2_340)),
+    );
+    assert!(l.trim_end().ends_with(" · 2.3s"), "{l}");
+
+    // Only one end timed: the step shows no time.
+    step(&mut a, "item/started", "untimed", None);
+    let one_end = step(
+        &mut a,
+        "item/completed",
+        "untimed",
+        Some(("completedAtMs", at + 2_340)),
+    );
+    assert!(!one_end.contains(" · "), "{one_end}");
+}
+
+#[test]
 fn the_diff_viewer_shows_codexs_turn_diff() {
     use chameleon_app::diff::DiffSource;
     let mut a = app();
