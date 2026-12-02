@@ -97,7 +97,7 @@ pub fn build(app: &mut App, rect: Rect) -> PaneView {
             // Steps of one turn (thinking, tools) stack without gaps.
             gap: !(is_step(item) && next_visible(items, scope, idx).is_some_and(is_step)),
             children: children.get(item.id.as_str()).copied().unwrap_or(0),
-            took_ms: slot.took_ms.get(&item.id).copied(),
+            took_ms: item.duration_ms(),
         };
         let rev = rev
             .wrapping_mul(1 << 20)
@@ -1093,6 +1093,9 @@ mod tests {
             native: serde_json::Value::Null,
             parent: None,
             seq: 0,
+            started_at_ms: None,
+            completed_at_ms: None,
+            images: Vec::new(),
         }
     }
 

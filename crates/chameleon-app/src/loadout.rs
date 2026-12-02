@@ -1,13 +1,13 @@
 //! Skills and MCP servers on a host, for every harness there
-//! (`acc_core::loadout`): one list of the skill store with each harness's
+//! (`acc_loadout`): one list of the skill store with each harness's
 //! link to it, and one list of MCP servers with which harnesses' config
 //! files have each. Scripts run on the host like every other; the config
 //! files are edited here, one entry at a time, and written back whole.
 
-use acc_core::loadout::mcp::{self, McpServer, McpTransport};
-use acc_core::loadout::skills::{self, LinkState, Listing};
-use acc_core::loadout::{LoadoutError, Scope};
 use acc_core::{Exec, Harness};
+use acc_loadout::mcp::{self, McpServer, McpTransport};
+use acc_loadout::skills::{self, LinkState, Listing};
+use acc_loadout::{LoadoutError, Scope};
 
 use crate::event::{Effect, ExecOutput, ExecTag, HostId};
 use crate::keymap::{Key, KeyCode};
@@ -222,7 +222,7 @@ fn parse_server(line: &str) -> Result<McpServer, String> {
         name: name.to_owned(),
         transport,
         enabled: true,
-        extras: acc_core::loadout::json::Json::Object(vec![]),
+        extras: acc_loadout::json::Json::Object(vec![]),
     })
 }
 

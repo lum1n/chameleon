@@ -14,7 +14,7 @@
 //! ```
 
 use acc_core::Harness;
-use acc_core::loadout::skills::LinkState;
+use acc_loadout::skills::LinkState;
 
 use crate::loadout::{Load, LoadoutView, McpState, SkillRow, Tab, scope_name, transport_summary};
 use crate::model::App;

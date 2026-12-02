@@ -56,12 +56,26 @@ fn cost_col(s: &Spend) -> String {
 
 /// Totals in units other than dollars (Copilot's AI Credits), before the
 /// dollar column; nothing when there are none.
-fn other(costs: Vec<Cost>) -> Vec<Span> {
-    if costs.is_empty() {
+fn other(s: &Spend) -> Vec<Span> {
+    if s.other_costs.is_empty() {
         return Vec::new();
     }
-    let text: Vec<String> = costs.iter().map(other_cost).collect();
-    vec![Span::raw(text.join(" · ")), Span::raw("  ")]
+    vec![Span::raw(others(s)), Span::raw("  ")]
+}
+
+/// `3.50 AI Credits · 2.00 X`.
+fn others(s: &Spend) -> String {
+    let text: Vec<String> = s
+        .other_costs
+        .iter()
+        .map(|(unit, &amount)| {
+            other_cost(&Cost {
+                amount,
+                currency: unit.clone(),
+            })
+        })
+        .collect();
+    text.join(" · ")
 }
 
 /// `left`, then `right` flush right in `w` columns.
@@ -94,7 +108,7 @@ pub fn build(app: &App, scroll: usize, area: Rect) -> OverlayView {
         )));
     } else {
         let mut right = vec![Span::new(tokens(&r.total), muted), Span::raw("  ")];
-        right.extend(other(app.other_costs(|_| true)));
+        right.extend(other(&r.total));
         right.push(Span::new(cost_col(&r.total), Style::new().bold()));
         lines.push(pad(spread(
             Line::styled("all sessions", Style::new().bold()),
@@ -114,11 +128,7 @@ pub fn build(app: &App, scroll: usize, area: Rect) -> OverlayView {
                 Span::new(truncate(&who.join(" · "), w.saturating_sub(40)), muted),
             ]);
             let mut right = vec![Span::new(sessions, muted), Span::raw("  ")];
-            // Kept per session, not per account: shown where the harness
-            // has only the one account.
-            if r.accounts.iter().filter(|b| b.harness == a.harness).count() == 1 {
-                right.extend(other(app.other_costs(|rec| rec.harness == a.harness)));
-            }
+            right.extend(other(&a.spend));
             right.push(Span::new(cost_col(&a.spend), Style::new()));
             lines.push(pad(spread(left, right, w)));
             let mut gauges = Line::raw(" ".repeat(13));
@@ -141,8 +151,15 @@ pub fn build(app: &App, scroll: usize, area: Rect) -> OverlayView {
             let per: Vec<String> = d
                 .harnesses
                 .iter()
-                .filter(|h| h.spend.cost_usd > 0.0)
-                .map(|h| format!("{} {}", h.harness.program(), cost(&h.spend)))
+                .filter(|h| h.spend.cost_usd > 0.0 || !h.spend.other_costs.is_empty())
+                .map(|h| {
+                    // Credits beside dollars, never added in.
+                    let spent: Vec<String> = [cost(&h.spend), others(&h.spend)]
+                        .into_iter()
+                        .filter(|t| !t.is_empty())
+                        .collect();
+                    format!("{} {}", h.harness.program(), spent.join(" · "))
+                })
                 .collect();
             let mut l = Line::new(vec![
                 Span::new(format!("{}   ", d.date), Style::new()),
