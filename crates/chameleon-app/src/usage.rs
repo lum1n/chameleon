@@ -170,6 +170,42 @@ mod tests {
     }
 
     #[test]
+    fn other_costs_never_shrink_and_units_stay_apart() {
+        let costs = |pairs: &[(&str, f64)]| {
+            let mut r = rec(&[(0, 10)]);
+            for &(unit, n) in pairs {
+                r.buckets[0].spend.other_costs.insert(unit.into(), n);
+            }
+            r
+        };
+        let mut stored = costs(&[("AI Credits", 5.0)]);
+        // A total that went down, or a unit no longer reported, adds nothing
+        // (not even an empty bucket).
+        fold(&mut stored, costs(&[("AI Credits", 3.0)]), BUCKET_MS);
+        fold(&mut stored, costs(&[]), BUCKET_MS);
+        assert_eq!(stored, costs(&[("AI Credits", 5.0)]));
+        // A new unit counts from nothing, and an unchanged one isn't listed.
+        let points = costs(&[("AI Credits", 5.0), ("points", 2.0)]);
+        fold(&mut stored, points, BUCKET_MS);
+        assert_eq!(stored.buckets.len(), 2);
+        assert_eq!(
+            stored.buckets[1].spend,
+            Spend {
+                other_costs: [("points".to_owned(), 2.0)].into(),
+                ..Spend::default()
+            }
+        );
+        // More in the same quarter hour joins that bucket.
+        let more = costs(&[("AI Credits", 6.5), ("points", 2.0)]);
+        fold(&mut stored, more, 2 * BUCKET_MS - 1);
+        assert_eq!(stored.buckets.len(), 2);
+        assert_eq!(
+            stored.buckets[1].spend.other_costs,
+            [("AI Credits".to_owned(), 1.5), ("points".to_owned(), 2.0)].into()
+        );
+    }
+
+    #[test]
     fn saving_drops_old_records_and_keeps_recent_ones() {
         let now = 2 * KEEP_MS;
         let mut a = App::new(crate::config::Config::default(), "test");
