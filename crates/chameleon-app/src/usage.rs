@@ -27,6 +27,14 @@ fn total(r: &UsageRecord) -> Spend {
     s
 }
 
+/// What a cost grew by (never negative). The same cost added up in other
+/// steps differs by a rounding error, which is not growth; real growth
+/// this small counts once it has added up, as totals are compared.
+fn cost_growth(now: f64, before: f64) -> f64 {
+    let grown = now - before;
+    if grown > 1e-9 { grown } else { 0.0 }
+}
+
 /// What `now` has that `before` hadn't (never negative).
 fn growth(now: &Spend, before: &Spend) -> Spend {
     Spend {
@@ -34,14 +42,14 @@ fn growth(now: &Spend, before: &Spend) -> Spend {
         output_tokens: now.output_tokens.saturating_sub(before.output_tokens),
         cache_read_tokens: now.cache_read_tokens.saturating_sub(before.cache_read_tokens),
         cache_write_tokens: now.cache_write_tokens.saturating_sub(before.cache_write_tokens),
-        cost_usd: (now.cost_usd - before.cost_usd).max(0.0),
+        cost_usd: cost_growth(now.cost_usd, before.cost_usd),
         other_costs: now
             .other_costs
             .iter()
             .map(|(unit, &n)| {
                 (
                     unit.clone(),
-                    (n - before.other_costs.get(unit).copied().unwrap_or(0.0)).max(0.0),
+                    cost_growth(n, before.other_costs.get(unit).copied().unwrap_or(0.0)),
                 )
             })
             .filter(|(_, n)| *n > 0.0)
@@ -167,6 +175,22 @@ mod tests {
         let mut a = App::new(crate::config::Config::default(), "test");
         a.load_usage(old);
         assert_eq!(a.usage_records().len(), 1);
+    }
+
+    #[test]
+    fn rounding_between_the_same_costs_is_not_growth() {
+        let costs = |amounts: &[f64]| {
+            let mut r = rec(&vec![(0, 0); amounts.len()]);
+            for (b, &n) in r.buckets.iter_mut().zip(amounts) {
+                b.spend.cost_usd = n;
+                b.spend.other_costs.insert("AI Credits".into(), n);
+            }
+            r
+        };
+        // The same 0.6, added up in other steps: 0.1 + 0.2 + 0.3 > 0.6.
+        let mut stored = costs(&[0.6]);
+        fold(&mut stored, costs(&[0.1, 0.2, 0.3]), BUCKET_MS);
+        assert_eq!(stored, costs(&[0.6]));
     }
 
     #[test]
