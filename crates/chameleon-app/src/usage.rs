@@ -194,6 +194,53 @@ mod tests {
     }
 
     #[test]
+    fn tiny_real_growth_counts_once_it_has_added_up() {
+        let cost = |n: f64| {
+            let mut r = rec(&[(0, 0)]);
+            r.buckets[0].spend.cost_usd = n;
+            r
+        };
+        let mut stored = cost(1.0);
+        // Too small to tell from rounding: nothing added, and nothing lost,
+        // as the next read is compared with the stored total.
+        fold(&mut stored, cost(1.0 + 5e-10), BUCKET_MS);
+        assert_eq!(stored.buckets.len(), 1);
+        fold(&mut stored, cost(1.0 + 2e-9), BUCKET_MS);
+        assert_eq!(stored.buckets.len(), 2);
+        assert!((total(&stored).cost_usd - (1.0 + 2e-9)).abs() < 1e-15);
+        // A lower total (a unit gone, or a reset) never takes anything back.
+        let mut credits = rec(&[(0, 0)]);
+        credits.buckets[0]
+            .spend
+            .other_costs
+            .insert("AI Credits".into(), 4.0);
+        let before = credits.clone();
+        fold(&mut credits, rec(&[(0, 0)]), BUCKET_MS);
+        assert_eq!(credits, before);
+    }
+
+    #[test]
+    fn the_newest_quota_is_kept() {
+        let quota = |plan: &str, at: u64| {
+            let mut r = rec(&[(0, 10)]);
+            r.quota = Some(acc_core::event::Quota {
+                plan: Some(plan.into()),
+                ..Default::default()
+            });
+            r.quota_at_ms = Some(at);
+            r
+        };
+        let plan = |r: &UsageRecord| r.quota.as_ref().and_then(|q| q.plan.clone());
+        let mut stored = quota("pro", 5);
+        fold(&mut stored, quota("max", 9), BUCKET_MS);
+        assert_eq!((plan(&stored), stored.quota_at_ms), (Some("max".into()), Some(9)));
+        // An older reading, or none, leaves it.
+        fold(&mut stored, quota("pro", 7), BUCKET_MS);
+        fold(&mut stored, rec(&[(0, 10)]), BUCKET_MS);
+        assert_eq!((plan(&stored), stored.quota_at_ms), (Some("max".into()), Some(9)));
+    }
+
+    #[test]
     fn saving_drops_old_records_and_keeps_recent_ones() {
         let now = 2 * KEEP_MS;
         let mut a = App::new(crate::config::Config::default(), "test");

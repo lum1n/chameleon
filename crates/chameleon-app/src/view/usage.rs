@@ -194,3 +194,125 @@ pub fn build(app: &App, scroll: usize, area: Rect) -> OverlayView {
         tone: None,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use acc_core::Harness;
+    use acc_core::event::Quota;
+    use acc_core::usage::{BUCKET_MS, Bucket, UsageRecord};
+
+    use super::*;
+
+    const DAY: u64 = 24 * 60 * 60 * 1000;
+
+    /// A session that spent `spend` on day `day`, on `account`.
+    fn session(id: &str, harness: Harness, account: Option<&str>, day: u64, spend: Spend) -> UsageRecord {
+        UsageRecord {
+            session_id: id.into(),
+            harness,
+            buckets: vec![Bucket {
+                start_ms: day * DAY + BUCKET_MS,
+                spend,
+            }],
+            quota: account.map(|a| Quota {
+                account: Some(a.into()),
+                ..Quota::default()
+            }),
+            quota_at_ms: account.map(|_| 1),
+        }
+    }
+
+    fn spend(cost_usd: f64, credits: &[(&str, f64)]) -> Spend {
+        Spend {
+            input_tokens: 100,
+            output_tokens: 10,
+            cost_usd,
+            other_costs: credits.iter().map(|&(u, n)| (u.to_owned(), n)).collect(),
+            ..Spend::default()
+        }
+    }
+
+    fn texts(records: Vec<UsageRecord>) -> Vec<String> {
+        let mut a = App::new(crate::config::Config::default(), "test");
+        for r in records {
+            a.usage.insert(r.session_id.clone(), r);
+        }
+        let area = Rect {
+            x: 0,
+            y: 0,
+            w: 120,
+            h: 60,
+        };
+        build(&a, 0, area)
+            .lines
+            .iter()
+            .map(|l| l.text().trim_end().to_owned())
+            .collect()
+    }
+
+    fn line<'a>(lines: &'a [String], start: &str) -> &'a str {
+        lines
+            .iter()
+            .find(|l| l.trim_start().starts_with(start))
+            .unwrap_or_else(|| panic!("no line {start:?} in {lines:#?}"))
+    }
+
+    #[test]
+    fn nothing_recorded_says_so() {
+        let lines = texts(Vec::new());
+        assert!(lines.iter().any(|l| l.contains("nothing yet")), "{lines:#?}");
+        assert!(!lines.iter().any(|l| l.contains("all sessions")));
+    }
+
+    #[test]
+    fn other_costs_show_per_account_even_when_a_harness_has_several() {
+        let lines = texts(vec![
+            session("a", Harness::Copilot, Some("me"), 0, spend(0.0, &[("cr", 2.0)])),
+            session("b", Harness::Copilot, Some("work"), 0, spend(0.0, &[("cr", 3.5)])),
+            session("c", Harness::Claude, None, 0, spend(1.25, &[])),
+        ]);
+        // The total adds credits up per unit, beside dollars, never into them.
+        let all = line(&lines, "all sessions");
+        assert!(all.contains("5.50 cr") && all.ends_with("$1.25"), "{all}");
+        let accounts: Vec<&String> = lines.iter().filter(|l| l.contains("1 session")).collect();
+        assert_eq!(accounts.len(), 3, "{lines:#?}");
+        assert!(
+            accounts
+                .iter()
+                .any(|l| l.contains("me") && l.ends_with("2.00 cr")),
+            "{accounts:#?}"
+        );
+        assert!(
+            accounts
+                .iter()
+                .any(|l| l.contains("work") && l.ends_with("3.50 cr")),
+            "{accounts:#?}"
+        );
+        // No credits: no credit column, only dollars.
+        let claude = accounts.iter().find(|l| l.contains("Claude Code")).unwrap();
+        assert!(claude.ends_with("$1.25") && !claude.contains("cr"), "{claude}");
+    }
+
+    #[test]
+    fn days_name_what_each_harness_spent_in_credits_and_dollars() {
+        let lines = texts(vec![
+            session("a", Harness::Pi, None, 0, spend(1.0, &[("cr", 2.0)])),
+            session("b", Harness::Copilot, None, 1, spend(0.0, &[("cr", 3.0)])),
+            // Tokens but no cost of any kind: not named.
+            session("c", Harness::Codex, None, 2, spend(0.0, &[])),
+        ]);
+        assert!(
+            line(&lines, "1970-01-01").ends_with("pi $1.00 · 2.00 cr"),
+            "{lines:#?}"
+        );
+        assert!(
+            line(&lines, "1970-01-02").ends_with("copilot 3.00 cr"),
+            "{lines:#?}"
+        );
+        let codex_day = line(&lines, "1970-01-03");
+        assert!(!codex_day.contains("codex"), "{codex_day}");
+        // Newest day first.
+        let at = |d: &str| lines.iter().position(|l| l.contains(d)).unwrap();
+        assert!(at("1970-01-03") < at("1970-01-02") && at("1970-01-02") < at("1970-01-01"));
+    }
+}
