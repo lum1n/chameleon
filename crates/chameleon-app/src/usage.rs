@@ -153,6 +153,7 @@ mod tests {
                 })
                 .collect(),
             quota: None,
+            profile: None,
             quota_at_ms: None,
         }
     }

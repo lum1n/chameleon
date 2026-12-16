@@ -219,6 +219,7 @@ mod tests {
                 ..Quota::default()
             }),
             quota_at_ms: account.map(|_| 1),
+            profile: None,
         }
     }
 
