@@ -1080,6 +1080,7 @@ impl App {
             Command::Prompt {
                 text: text.clone(),
                 attachments,
+                synthetic: false,
             },
         ) {
             Ok(fx) => out.extend(fx),

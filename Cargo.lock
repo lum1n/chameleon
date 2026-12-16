@@ -4,8 +4,8 @@ version = 4
 
 [[package]]
 name = "acc-core"
-version = "0.6.0"
-source = "git+https://github.com/lum1n/acc?tag=v0.6.0#2227a7977bca5a06b51f6e6fe92d9dfd7267f26f"
+version = "0.9.0"
+source = "git+https://github.com/lum1n/acc?tag=v0.9.0#6c7a54f8d05cb427f01bf36570aa6a18a85b759d"
 dependencies = [
  "base64",
  "serde",
@@ -17,8 +17,8 @@ dependencies = [
 
 [[package]]
 name = "acc-loadout"
-version = "0.6.0"
-source = "git+https://github.com/lum1n/acc?tag=v0.6.0#2227a7977bca5a06b51f6e6fe92d9dfd7267f26f"
+version = "0.9.0"
+source = "git+https://github.com/lum1n/acc?tag=v0.9.0#6c7a54f8d05cb427f01bf36570aa6a18a85b759d"
 dependencies = [
  "acc-core",
  "serde",

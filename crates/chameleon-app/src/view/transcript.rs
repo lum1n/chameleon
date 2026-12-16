@@ -1096,6 +1096,8 @@ mod tests {
             started_at_ms: None,
             completed_at_ms: None,
             images: Vec::new(),
+            log_offset: None,
+            approval: None,
         }
     }
 

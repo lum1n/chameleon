@@ -80,13 +80,9 @@ mod tests {
             entries: statuses
                 .iter()
                 .enumerate()
-                .map(|(i, s)| PlanEntry {
-                    content: format!("step {i}"),
-                    status: *s,
-                    priority: None,
-                })
+                .map(|(i, s)| PlanEntry::new(format!("step {i}"), *s))
                 .collect(),
-            explanation: None,
+            ..Plan::default()
         }
     }
 

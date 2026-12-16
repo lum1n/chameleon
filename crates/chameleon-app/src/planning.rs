@@ -145,13 +145,7 @@ impl App {
                 if let Some((id, value)) = mode {
                     out.extend(self.send(key, Command::SetOption { id, value }));
                 }
-                out.extend(self.send(
-                    key,
-                    Command::Prompt {
-                        text: plan_flow::build_prompt(path),
-                        attachments: Vec::new(),
-                    },
-                ));
+                out.extend(self.send(key, Command::prompt(plan_flow::build_prompt(path))));
             }
         }
         out
@@ -274,10 +268,7 @@ impl App {
                 }
                 None => plan_flow::planning_prompt(&description),
             };
-            cmds.push(Command::Prompt {
-                text,
-                attachments: Vec::new(),
-            });
+            cmds.push(Command::prompt(text));
         }
         let mut out = Vec::new();
         for c in cmds {
