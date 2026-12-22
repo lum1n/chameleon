@@ -449,6 +449,7 @@ impl App {
         }
         out.extend(self.ask_branch(refresh_ms));
         out.extend(self.plan_tick());
+        out.extend(self.tick_sessions());
         for s in &mut self.slots {
             if let Some(at) = s.unfollow_at_ms
                 && now >= at

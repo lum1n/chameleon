@@ -1151,8 +1151,8 @@ fn launch_view(app: &App, w: &Wizard, area: Rect) -> OverlayView {
     {
         // The installed version against the range acc was tested with.
         use acc_core::harness::Compat;
-        let (oldest, newest) = w.harness.tested_versions();
         let version = a.version.as_deref().unwrap_or("?");
+        let (oldest, newest) = w.harness.tested_versions_for(version);
         let (text, style) = match a.compat {
             Compat::Tested | Compat::Unknown => (version.to_owned(), muted),
             Compat::Newer => (
