@@ -78,10 +78,12 @@ Rust 1.88 or newer. The optional Lua runtime needs `--features lua`.
 | `r` | re-list sessions on every host |
 | `?` | help, with your bindings and config problems |
 
-While the agent keeps a to-do list (Claude's `TodoWrite`, Codex's plan, an ACP agent's plan) and
-has work left on it, the list is pinned under the transcript. Sessions take the name their harness
-gives them, and a fresh Claude session is named from its first prompt, as Claude's
-own TUI does.
+While the agent keeps a to-do list (Claude's `TodoWrite` or task tools, Codex's plan, an ACP
+agent's plan) and has work left on it, the list is pinned under the transcript. Claude Code 2.1.3xx
+replaced `TodoWrite` with the task tools and offers them headless only when the launch allows them,
+which chameleon's doesn't, so there the list shows only in sessions another client launched with
+them. Sessions take the name their harness gives them, and a fresh Claude session is named from its
+first prompt, as Claude's own TUI does.
 
 Command and tool steps show how long they took (`2.3s`) when the harness timed them. The status
 bar's cost is in dollars; a harness that bills in another unit (Copilot's AI Credits) shows it
