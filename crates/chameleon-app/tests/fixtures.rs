@@ -18,6 +18,8 @@ const CODEX_HANDSHAKE: &str =
     include_str!("../../../../acc/crates/acc-core/tests/fixtures/codex/handshake.ndjson");
 const PI_TURN: &str =
     include_str!("../../../../acc/crates/acc-core/tests/fixtures/pi/rpc-turn-with-dialog.jsonl");
+const OPENCODE_BACKGROUND: &str =
+    include_str!("../../../../acc/crates/acc-core/tests/fixtures/acp/opencode-2.3.2-background.out.ndjson");
 
 fn ok(stdout: &str) -> Result<ExecOutput, String> {
     Ok(ExecOutput {
@@ -1940,6 +1942,124 @@ fn the_agents_plan_is_pinned_under_the_transcript_until_it_is_done() {
 
     feed_line(&mut a, &key, &todos(["completed", "completed", "completed"]), 4);
     assert!(a.screen().plan.is_none(), "a finished plan goes away");
+}
+
+fn plan_text(a: &mut App) -> Vec<String> {
+    a.screen()
+        .plan
+        .iter()
+        .flat_map(|p| &p.lines)
+        .map(|l| l.text())
+        .collect()
+}
+
+#[test]
+fn a_subagents_plan_leaves_the_main_one_pinned() {
+    let mut a = app();
+    let key = claude_ready(&mut a);
+    let todo = |id: &str, content: &str, parent: Option<&str>| {
+        serde_json::json!({"type": "assistant", "message": {"id": id, "type": "message", "role": "assistant", "content": [{"type": "tool_use", "id": format!("toolu_{id}"), "name": "TodoWrite", "input": {"todos": [{"content": content, "status": "in_progress", "activeForm": content}]}}]}, "parent_tool_use_id": parent, "session_id": "s"}).to_string()
+    };
+    feed_line(&mut a, &key, &todo("m_main", "Fix the parser", None), 3);
+    feed_line(
+        &mut a,
+        &key,
+        &todo("m_sub", "Search the code", Some("toolu_agent")),
+        4,
+    );
+    assert_eq!(plan_text(&mut a), ["plan 0/1", "◐ Fix the parser"]);
+}
+
+/// Joins a running opencode session whose log is the recorded background
+/// run, which ends in a turn a finished shell woke.
+fn opencode_woken(now: u64) -> (App, SessionKey) {
+    let mut first = app();
+    let (key, _) = launch(&mut first, Harness::Opencode, "");
+    let spec = first.selected().unwrap().spec.to_json();
+    let size = OPENCODE_BACKGROUND.len();
+    let mut a = app();
+    for (tag, out) in [
+        (
+            ExecTag::List,
+            format!("S\t{}\talive 1 {size}\t1700000000\nJ\t{spec}\n", key.id),
+        ),
+        (ExecTag::Status(key.id.clone()), format!("alive 1 {size}\n")),
+    ] {
+        a.handle(
+            AppEvent::ExecDone {
+                host: key.host.clone(),
+                tag,
+                result: ok(&out),
+            },
+            now,
+        );
+    }
+    feed(&mut a, &key, OPENCODE_BACKGROUND, now);
+    (a, key)
+}
+
+#[test]
+fn a_turn_background_work_woke_ends_with_silence() {
+    use acc_core::state::RunState;
+    let quiet = acc_core::acp::WOKEN_TURN_QUIET_MS;
+    let (mut a, _) = opencode_woken(5);
+    a.handle(AppEvent::Tick, 4 + quiet);
+    let state = |a: &App| a.selected().unwrap().run_state().cloned();
+    assert_eq!(state(&a), Some(RunState::Working { progress: None }));
+    a.handle(AppEvent::Tick, 5 + quiet);
+    assert_eq!(state(&a), Some(RunState::Done));
+}
+
+#[test]
+fn a_plan_the_agent_removes_goes_away() {
+    let (mut a, key) = opencode_woken(5);
+    let session = OPENCODE_BACKGROUND
+        .lines()
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .find_map(|v| v["params"]["sessionId"].as_str().map(str::to_owned))
+        .unwrap();
+    let update = |update: serde_json::Value| {
+        serde_json::json!({"jsonrpc": "2.0", "method": "session/update",
+            "params": {"sessionId": session, "update": update}})
+        .to_string()
+    };
+    let plan = update(serde_json::json!({"sessionUpdate": "plan_update", "plan": {
+        "type": "items", "planId": "p1",
+        "entries": [{"content": "Fix the parser", "priority": "high", "status": "pending"}]}}));
+    feed_line(&mut a, &key, &plan, 6);
+    assert_eq!(plan_text(&mut a), ["plan 0/1", "○ Fix the parser"]);
+    let removed = update(serde_json::json!({"sessionUpdate": "plan_removed", "planId": "p1"}));
+    feed_line(&mut a, &key, &removed, 7);
+    assert!(a.screen().plan.is_none());
+}
+
+#[test]
+fn the_wizard_names_the_tested_range_of_the_cli_behind_the_harness() {
+    use chameleon_app::overlay::Overlay;
+    let mut a = app();
+    a.handle(
+        AppEvent::ExecDone {
+            host: "local".into(),
+            tag: ExecTag::Probe,
+            result: ok("H\tagent\t/bin/agent\tgrok 2.9.0\n"),
+        },
+        1,
+    );
+    a.handle(ctrl('n'), 2);
+    a.handle(press(KeyCode::Up), 2); // harness
+    for _ in 0..8 {
+        if matches!(a.overlay(), Some(Overlay::Launch(w)) if w.harness == Harness::Cursor) {
+            break;
+        }
+        a.handle(press(KeyCode::Right), 2);
+    }
+    // Grok Build's versions, not the dates of the Cursor CLI it replaced.
+    let (_, newest) = Harness::Cursor.tested_versions_for("grok 2.9.0");
+    let text = overlay_text(&mut a).join("\n");
+    assert!(
+        text.contains("grok 2.9.0") && text.contains(&format!("({newest})")),
+        "{text}"
+    );
 }
 
 #[test]

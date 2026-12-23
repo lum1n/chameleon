@@ -677,6 +677,24 @@ impl App {
         out
     }
 
+    /// Lets each session act on its harness's silence: a turn background
+    /// work woke has no other end.
+    pub(crate) fn tick_sessions(&mut self) -> Vec<Effect> {
+        let now = self.now_ms;
+        let mut out = Vec::new();
+        for i in 0..self.slots.len() {
+            let Some(session) = self.slots[i].session.as_mut() else {
+                continue;
+            };
+            let updates = session.tick(now);
+            if !updates.is_empty() {
+                out.extend(self.process_updates(i, updates));
+                out.extend(self.flush(i));
+            }
+        }
+        out
+    }
+
     /// Folds updates into the slot and fires hooks for live ones.
     pub(crate) fn process_updates(&mut self, i: usize, updates: Vec<Update>) -> Vec<Effect> {
         if updates.is_empty() {
@@ -696,7 +714,13 @@ impl App {
                 }
                 // Replayed too: the log is the only place the plan is kept.
                 match &u.event {
-                    Event::Plan(plan) => slot.plan = Some(plan.clone()),
+                    // A subagent's own list doesn't replace the main one.
+                    Event::Plan(plan) if plan.parent.is_none() => slot.plan = Some(plan.clone()),
+                    Event::PlanRemoved { id }
+                        if slot.plan.as_ref().and_then(|p| p.id.as_ref()) == Some(id) =>
+                    {
+                        slot.plan = None;
+                    }
                     Event::TurnDiff { diff, .. } => {
                         slot.turn_diff = Some(acc_core::item::parse_unified(diff, ""));
                     }
