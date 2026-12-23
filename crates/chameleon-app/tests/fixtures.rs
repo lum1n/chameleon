@@ -2245,6 +2245,45 @@ fn a_dropped_image_goes_inline_with_the_prompt() {
 }
 
 #[test]
+fn a_refused_prompt_stays_in_the_composer_with_its_images() {
+    use chameleon_app::image::Image;
+    let mut a = app();
+    claude_ready(&mut a);
+    // Not an image to acc, which refuses the whole prompt.
+    let mut image = Image::from_bytes("shot.png", b"\x89PNG\r\n\x1a\nPIXELS").unwrap();
+    image.attachment.media_type = "text/plain".into();
+    a.handle(
+        AppEvent::Images {
+            pasted: "/tmp/shot.png".into(),
+            images: vec![Ok(image)],
+        },
+        3,
+    );
+    a.handle(AppEvent::Paste("what is this".into()), 3);
+    let fx = a.handle(press(KeyCode::Enter), 4);
+    assert!(written(&fx).is_empty(), "nothing is sent: {fx:?}");
+    let t = toasts(&mut a);
+    assert!(t.iter().any(|t| t.contains("not an image type")), "{t:?}");
+    let composer: Vec<String> = a.screen().composer.lines.iter().map(|l| l.text()).collect();
+    for kept in ["▣ shot.png", "what is this"] {
+        assert!(composer.iter().any(|l| l.contains(kept)), "{kept}: {composer:?}");
+    }
+    assert_eq!(a.focus(), chameleon_app::Pane::Composer);
+}
+
+#[test]
+fn a_typed_prompt_is_the_users_own_not_a_relayed_one() {
+    let mut a = app();
+    claude_ready(&mut a);
+    a.handle(AppEvent::Paste("fix the tests".into()), 3);
+    let sent = written(&a.handle(press(KeyCode::Enter), 4));
+    let prompt = sent.iter().find(|v| v["type"] == "user").expect("sent");
+    assert_eq!(prompt["message"]["content"], "fix the tests");
+    // Claude Code doesn't take a synthetic message as the user's instruction.
+    assert!(prompt.get("isSynthetic").is_none(), "{prompt}");
+}
+
+#[test]
 fn ctrl_v_asks_for_the_clipboards_image() {
     let mut a = app();
     let fx = a.handle(AppEvent::Key(Key::ctrl(KeyCode::Char('v'))), 1);
@@ -2443,15 +2482,11 @@ fn a_project_makes_its_folder_first_and_starts_in_it() {
     assert!(a.overlay().is_none());
 }
 
-#[test]
-fn another_harness_is_put_in_plan_mode_once_it_says_it_has_one() {
-    let mut a = app_with("[general]\ndefault_harness = \"codex\"\n");
-    let (key, fx) = plan_feature(&mut a, "Add a dark mode");
-    let slot = a.slots().iter().find(|s| s.key == key).unwrap();
-    assert_eq!(slot.harness(), Harness::Codex);
-    assert!(slot.plan_start.is_some(), "the description waits");
+/// Codex saying it has a plan mode, after `launched` asked it: what
+/// chameleon does then.
+fn codex_modes(a: &mut App, key: &SessionKey, launched: &[Effect]) -> Vec<Effect> {
     // The recording's ids are its own: answer this client's mode request.
-    let id = written(&fx)
+    let id = written(launched)
         .into_iter()
         .find(|v| v["method"] == "collaborationMode/list")
         .map(|v| v["id"].clone())
@@ -2460,8 +2495,18 @@ fn another_harness_is_put_in_plan_mode_once_it_says_it_has_one() {
         {"name": "Plan", "mode": "plan", "model": null, "reasoning_effort": "medium"},
         {"name": "Default", "mode": "default", "model": null, "reasoning_effort": null},
     ]}});
-    feed_line(&mut a, &key, &modes.to_string(), 5);
-    let fx = feed(&mut a, &key, CODEX_HANDSHAKE, 5);
+    feed_line(a, key, &modes.to_string(), 5);
+    feed(a, key, CODEX_HANDSHAKE, 5)
+}
+
+#[test]
+fn another_harness_is_put_in_plan_mode_once_it_says_it_has_one() {
+    let mut a = app_with("[general]\ndefault_harness = \"codex\"\n");
+    let (key, fx) = plan_feature(&mut a, "Add a dark mode");
+    let slot = a.slots().iter().find(|s| s.key == key).unwrap();
+    assert_eq!(slot.harness(), Harness::Codex);
+    assert!(slot.plan_start.is_some(), "the description waits");
+    let fx = codex_modes(&mut a, &key, &fx);
     let turn = written(&fx)
         .into_iter()
         .find(|v| v["method"] == "turn/start")
@@ -2554,6 +2599,53 @@ fn build_saves_the_plan_then_approves_it_and_accepts_edits() {
     );
     let _ = key;
     assert!(toasts(&mut a).iter().any(|t| t == "telling Claude Code to build"));
+}
+
+#[test]
+fn codex_leaves_plan_mode_and_is_told_to_build_its_plan() {
+    use chameleon_app::overlay::Overlay;
+    let mut a = app_with("[general]\ndefault_harness = \"codex\"\n");
+    let (key, fx) = plan_feature(&mut a, "Add a dark mode");
+    codex_modes(&mut a, &key, &fx);
+    let thread = "01a125ba-bc10-7a62-8401-c7b0088728d3";
+    let started = serde_json::json!({"method": "turn/started", "params": {
+        "threadId": thread, "turn": {"id": "t1"}}});
+    let item = |method: &str, text: &str| {
+        serde_json::json!({"method": method, "params": {
+            "threadId": thread, "turnId": "t1",
+            "item": {"type": "agentMessage", "id": "a1", "text": text}}})
+    };
+    let (begun, message) = (item("item/started", ""), item("item/completed", PLAN));
+    let completed = serde_json::json!({"method": "turn/completed", "params": {
+        "threadId": thread, "turn": {"id": "t1", "status": "completed"}}});
+    feed(&mut a, &key, &format!("{started}\n{begun}\n{message}"), 6);
+    assert!(a.overlay().is_none(), "the plan isn't done while the turn runs");
+    feed_line(&mut a, &key, &completed.to_string(), 6);
+    assert!(matches!(a.overlay(), Some(Overlay::PlanReview { key: k, .. }) if *k == key));
+
+    let fx = a.handle(ch('b'), 7);
+    let (host, exec, tag) = save_plan_run(&fx);
+    assert_eq!(String::from_utf8_lossy(&exec.stdin), format!("{PLAN}\n"));
+    let fx = a.handle(
+        AppEvent::ExecDone {
+            host,
+            tag,
+            result: ok(""),
+        },
+        8,
+    );
+    let sent = written(&fx);
+    let turns: Vec<_> = sent.iter().filter(|v| v["method"] == "turn/start").collect();
+    assert_eq!(turns.len(), 1, "{sent:?}");
+    let params = &turns[0]["params"];
+    assert_eq!(params["collaborationMode"]["mode"], "default", "{params}");
+    let input = params["input"].as_array().unwrap();
+    assert_eq!(input.len(), 1, "text alone: {params}");
+    assert_eq!(
+        input[0]["text"],
+        chameleon_app::plan_flow::build_prompt(PLAN_PATH),
+        "{params}"
+    );
 }
 
 #[test]
