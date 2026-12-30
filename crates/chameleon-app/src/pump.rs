@@ -714,8 +714,15 @@ impl App {
                 }
                 // Replayed too: the log is the only place the plan is kept.
                 match &u.event {
-                    // A subagent's own list doesn't replace the main one.
-                    Event::Plan(plan) if plan.parent.is_none() => slot.plan = Some(plan.clone()),
+                    // A subagent's own list doesn't replace the main one, nor
+                    // does another plan's Markdown, which isn't pinned.
+                    Event::Plan(plan)
+                        if plan.parent.is_none()
+                            && (plan.markdown.is_none()
+                                || slot.plan.as_ref().is_none_or(|p| p.id == plan.id)) =>
+                    {
+                        slot.plan = Some(plan.clone());
+                    }
                     Event::PlanRemoved { id }
                         if slot.plan.as_ref().and_then(|p| p.id.as_ref()) == Some(id) =>
                     {

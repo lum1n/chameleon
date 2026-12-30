@@ -2034,6 +2034,31 @@ fn a_plan_the_agent_removes_goes_away() {
 }
 
 #[test]
+fn another_plans_markdown_leaves_the_list_pinned() {
+    let (mut a, key) = opencode_woken(5);
+    let session = OPENCODE_BACKGROUND
+        .lines()
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .find_map(|v| v["params"]["sessionId"].as_str().map(str::to_owned))
+        .unwrap();
+    let update = |plan: serde_json::Value| {
+        serde_json::json!({"jsonrpc": "2.0", "method": "session/update",
+            "params": {"sessionId": session, "update": {"sessionUpdate": "plan_update", "plan": plan}}})
+        .to_string()
+    };
+    let markdown =
+        |id: &str| update(serde_json::json!({"type": "markdown", "planId": id, "content": "# Design"}));
+    let list = update(serde_json::json!({"type": "items", "planId": "p1",
+        "entries": [{"content": "Fix the parser", "priority": "high", "status": "pending"}]}));
+    feed_line(&mut a, &key, &list, 6);
+    feed_line(&mut a, &key, &markdown("p2"), 7);
+    assert_eq!(plan_text(&mut a), ["plan 0/1", "○ Fix the parser"]);
+    // The same plan turned into Markdown does replace its list.
+    feed_line(&mut a, &key, &markdown("p1"), 8);
+    assert!(a.screen().plan.is_none());
+}
+
+#[test]
 fn the_wizard_names_the_tested_range_of_the_cli_behind_the_harness() {
     use chameleon_app::overlay::Overlay;
     let mut a = app();

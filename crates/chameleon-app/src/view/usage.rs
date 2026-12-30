@@ -118,7 +118,7 @@ pub fn build(app: &App, scroll: usize, area: Rect) -> OverlayView {
         lines.push(Line::default());
         lines.push(pad(Line::styled("accounts", head)));
         for a in &r.accounts {
-            let who: Vec<&str> = [a.account.as_deref(), a.plan.as_deref()]
+            let who: Vec<&str> = [a.account.as_deref().or(a.profile.as_deref()), a.plan.as_deref()]
                 .into_iter()
                 .flatten()
                 .collect();
@@ -292,6 +292,20 @@ mod tests {
         // No credits: no credit column, only dollars.
         let claude = accounts.iter().find(|l| l.contains("Claude Code")).unwrap();
         assert!(claude.ends_with("$1.25") && !claude.contains("cr"), "{claude}");
+    }
+
+    #[test]
+    fn sessions_without_an_account_show_their_profile() {
+        let mut work = session("a", Harness::Claude, None, 0, spend(2.0, &[]));
+        work.profile = Some("work".into());
+        let lines = texts(vec![
+            work,
+            session("b", Harness::Claude, None, 0, spend(1.25, &[])),
+        ]);
+        let accounts: Vec<&String> = lines.iter().filter(|l| l.contains("1 session")).collect();
+        assert_eq!(accounts.len(), 2, "{lines:#?}");
+        let work = accounts.iter().find(|l| l.contains("work")).unwrap();
+        assert!(work.ends_with("$2.00"), "{work}");
     }
 
     #[test]

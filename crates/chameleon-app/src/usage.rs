@@ -83,6 +83,10 @@ pub(crate) fn fold(stored: &mut UsageRecord, latest: UsageRecord, now_ms: u64) {
         stored.quota = latest.quota;
         stored.quota_at_ms = latest.quota_at_ms;
     }
+    // Records saved before acc 0.9.0 don't name the profile.
+    if latest.profile.is_some() {
+        stored.profile = latest.profile;
+    }
 }
 
 impl App {
@@ -239,6 +243,15 @@ mod tests {
         fold(&mut stored, quota("pro", 7), BUCKET_MS);
         fold(&mut stored, rec(&[(0, 10)]), BUCKET_MS);
         assert_eq!((plan(&stored), stored.quota_at_ms), (Some("max".into()), Some(9)));
+    }
+
+    #[test]
+    fn a_record_from_before_profiles_learns_its_sessions() {
+        let mut stored = rec(&[(0, 10)]);
+        let mut latest = rec(&[(0, 10)]);
+        latest.profile = Some("work".into());
+        fold(&mut stored, latest, BUCKET_MS);
+        assert_eq!(stored.profile.as_deref(), Some("work"));
     }
 
     #[test]
